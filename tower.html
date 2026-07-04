@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contribution Tower — stronglakshay</title>
+<link rel="stylesheet" href="tower.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bitcount+Ink:wght@100..900&family=Pixelify+Sans:wght@400..700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <div class="sky" aria-hidden="true">
+    <div class="glow"></div>
+    <div class="stars"></div>
+  </div>
+
+  <header class="hero">
+    <span class="eyebrow">GITHUB.COM/STRONGLAKSHAY</span>
+    <h1>CONTRIBUTION ESTATE </h1>
+    <p>Every window is a day. Every floor is a week. Built live from real commit history.</p>
+  </header>
+
+  <main class="scene">
+    <a
+      class="building-link"
+      href="https://github.com/stronglakshay"
+      target="_blank"
+      rel="noopener"
+      aria-label="Open github.com/stronglakshay in a new tab"
+    >
+      <div class="building" id="building">
+        <div class="antenna">
+          <span class="beacon"></span>
+        </div>
+        <div class="floors" id="floors">
+          <!-- floors injected by JS -->
+          <div class="loading-msg">loading contribution history…</div>
+        </div>
+      </div>
+    </a>
+    <div class="ground"></div>
+  </main>
+
+  <section class="stats-bar" id="stats-bar">
+    <div class="stat">
+      <span class="stat-label">TOTAL COMMITS</span>
+      <span class="stat-value" id="stat-total">—</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">BEST DAY</span>
+      <span class="stat-value" id="stat-best">—</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">FLOORS BUILT</span>
+      <span class="stat-value" id="stat-floors">—</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">ACTIVE DAYS</span>
+      <span class="stat-value" id="stat-active">—</span>
+    </div>
+  </section>
+
+  <a class="cta" href="https://github.com/stronglakshay" target="_blank" rel="noopener">
+    VIEW FULL PROFILE ON GITHUB →
+  </a>
+
+  <div class="tooltip" id="tooltip"></div>
+
+  <script>
+    const USERNAME = "stronglakshay";
+    const API_URL = `https://github-contributions-api.jogruber.de/v4/${USERNAME}?y=last`;
+
+    const floorsEl = document.getElementById("floors");
+    const tooltip = document.getElementById("tooltip");
+
+    // 5 contribution levels (0 = none .. 4 = most) mapped to Fluent blues,
+    // dark/unlit windows for level 0, brighter + more saturated as it climbs.
+    const LEVEL_COLORS = [
+  "rgba(255,255,255,0.05)", // 0 — unlit
+  "#0e4429",                // 1
+  "#006d32",                // 2
+  "#26a641",                // 3
+  "#39d353",                // 4 — brightest
+];
+
+    init();
+
+    async function init() {
+      try {
+        const res = await fetch(API_URL);
+        if (!res.ok) throw new Error(`API responded ${res.status}`);
+        const data = await res.json();
+        buildTower(data);
+        renderStats(data);
+      } catch (err) {
+        console.error(err);
+        floorsEl.innerHTML = `<div class="loading-msg">
+          couldn't load contribution data right now.<br>
+          <a href="https://github.com/${USERNAME}" target="_blank" rel="noopener">view profile directly →</a>
+        </div>`;
+      }
+    }
+
+    function buildTower(data) {
+      const days = data.contributions; // [{date, count, level}, ...] ascending by date
+      floorsEl.innerHTML = "";
+
+      // chunk into groups of 7 = one "floor" per week
+      for (let i = 0; i < days.length; i += 7) {
+        const week = days.slice(i, i + 7);
+        if (week.length === 0) continue;
+
+        const floor = document.createElement("div");
+        floor.className = "floor";
+
+        week.forEach(day => {
+          const win = document.createElement("div");
+          win.className = "window";
+          win.style.background = LEVEL_COLORS[day.level] || LEVEL_COLORS[0];
+
+          if (day.level > 0) {
+            win.classList.add("lit");
+            // stagger the flicker animation so windows don't pulse in sync
+            win.style.animationDelay = `${(Math.random() * 6).toFixed(2)}s`;
+          }
+
+          win.addEventListener("mouseenter", (e) => showTooltip(e, day));
+          win.addEventListener("mousemove", (e) => moveTooltip(e));
+          win.addEventListener("mouseleave", hideTooltip);
+
+          floor.appendChild(win);
+        });
+
+        floorsEl.appendChild(floor);
+      }
+    }
+
+    function renderStats(data) {
+      const days = data.contributions;
+      const totalKey = Object.keys(data.total).sort().pop(); // most recent year key
+      const total = days.reduce((sum, d) => sum + d.count, 0);
+      const best = days.reduce((max, d) => Math.max(max, d.count), 0);
+      const activeDays = days.filter(d => d.count > 0).length;
+      const floors = Math.ceil(days.length / 7);
+
+      document.getElementById("stat-total").textContent = total.toLocaleString();
+      document.getElementById("stat-best").textContent = best.toLocaleString();
+      document.getElementById("stat-floors").textContent = floors;
+      document.getElementById("stat-active").textContent = activeDays;
+    }
+
+    function showTooltip(e, day) {
+      const dateStr = new Date(day.date + "T00:00:00").toLocaleDateString("en-US", {
+        month: "short", day: "numeric", year: "numeric"
+      });
+      tooltip.textContent = `${day.count} contribution${day.count === 1 ? "" : "s"} — ${dateStr}`;
+      tooltip.classList.add("visible");
+      moveTooltip(e);
+    }
+
+    function moveTooltip(e) {
+      tooltip.style.left = e.clientX + 14 + "px";
+      tooltip.style.top = e.clientY + 14 + "px";
+    }
+
+    function hideTooltip() {
+      tooltip.classList.remove("visible");
+    }
+  </script>
+
+</body>
+</html>
